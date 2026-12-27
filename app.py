@@ -756,11 +756,11 @@ with st.sidebar:
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
-        "👤 Tab 1: Thẩm định & Risk-Based Pricing",
-        "📂 Tab 2: Chấm điểm Lô (CSV)",
-        "🗂️ Tab 3: Sổ Hồ sơ",
-        "⚡ Tab 4: Stress Testing (Basel)",
-        "📊 Tab 5: Dashboard MRM",
+        "👤 Thẩm định & Risk-Based Pricing",
+        "📂 Chấm điểm Lô (CSV)",
+        "🗂️ Sổ Hồ sơ",
+        "⚡ Stress Testing (Basel)",
+        "📊 Dashboard MRM",
     ]
 )
 
