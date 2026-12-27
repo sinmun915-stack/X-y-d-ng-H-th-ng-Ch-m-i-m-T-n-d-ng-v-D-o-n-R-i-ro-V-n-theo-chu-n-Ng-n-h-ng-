@@ -49,7 +49,7 @@ st.set_page_config(
 )
 
 def inject_banking_theme_css() -> None:
-    """Nạp giao diện chuẩn Fintech / Khối Quản trị Rủi ro Ngân hàng (Be Vietnam Pro, thẻ KPI, nút CTA, Tab pill)."""
+    """Nạp giao diện Light Mode chuẩn Ngân hàng Thương mại / Khối Quản trị Rủi ro."""
     st.markdown(
         """
         <style>
@@ -59,7 +59,13 @@ def inject_banking_theme_css() -> None:
             font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif !important;
         }
 
-        /* Ẩn footer mặc định & làm gọn padding trang */
+        /* Nền sáng chuẩn Cổng thông tin Ngân hàng (Light Banking Canvas) */
+        .stApp {
+            background-color: #F4F7FB !important;
+            color: #0F172A !important;
+        }
+
+        /* Ẩn footer mặc định & tối ưu khoảng cách khung chính */
         footer {visibility: hidden;}
         .block-container {
             padding-top: 1.4rem !important;
@@ -70,18 +76,18 @@ def inject_banking_theme_css() -> None:
         /* Banner tiêu đề chuẩn Ngân hàng (Deep Navy + Gold Accent) */
         .bank-hero {
             background: linear-gradient(135deg, #0B1F3A 0%, #13325B 55%, #1B4578 100%);
-            border: 1px solid rgba(245, 158, 11, 0.35);
+            border: 1px solid rgba(245, 158, 11, 0.45);
             border-radius: 16px;
             padding: 1.5rem 1.85rem;
             margin-bottom: 1.35rem;
-            box-shadow: 0 12px 30px rgba(5, 15, 32, 0.32);
+            box-shadow: 0 10px 26px rgba(11, 31, 58, 0.16);
             color: #F8FAFC;
         }
         .bank-hero-badge {
             display: inline-block;
-            background: rgba(245, 158, 11, 0.16);
-            color: #FBBF24;
-            border: 1px solid rgba(245, 158, 11, 0.45);
+            background: rgba(245, 158, 11, 0.18);
+            color: #FCD34D;
+            border: 1px solid rgba(245, 158, 11, 0.5);
             border-radius: 999px;
             padding: 0.22rem 0.75rem;
             font-size: 0.72rem;
@@ -101,7 +107,7 @@ def inject_banking_theme_css() -> None:
         .bank-hero-sub {
             margin: 0 0 0.9rem 0;
             font-size: 0.92rem;
-            color: #CBD5E1;
+            color: #E2E8F0;
             line-height: 1.5;
         }
         .bank-hero-pills {
@@ -110,114 +116,126 @@ def inject_banking_theme_css() -> None:
             gap: 0.5rem;
         }
         .bank-pill {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            color: #E2E8F0;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #F1F5F9;
             border-radius: 8px;
             padding: 0.28rem 0.68rem;
             font-size: 0.78rem;
             font-weight: 500;
         }
         .bank-pill strong {
-            color: #FBBF24;
+            color: #FCD34D;
         }
 
-        /* Tab điều hướng dạng viên thuốc hiện đại */
+        /* Tab điều hướng dạng viên thuốc nền trắng sắc nét */
         .stTabs [data-baseweb="tab-list"] {
             gap: 0.45rem;
-            background: rgba(148, 163, 184, 0.08);
-            padding: 0.35rem;
+            background: #FFFFFF;
+            padding: 0.38rem;
             border-radius: 12px;
-            border: 1px solid rgba(148, 163, 184, 0.16);
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
         }
         .stTabs [data-baseweb="tab"] {
             border-radius: 9px !important;
-            padding: 0.5rem 0.95rem !important;
+            padding: 0.52rem 0.98rem !important;
             font-weight: 600 !important;
             font-size: 0.88rem !important;
+            color: #334155 !important;
             border: none !important;
             transition: all 0.18s ease;
+        }
+        .stTabs [data-baseweb="tab"]:hover {
+            background: #F1F5F9 !important;
+            color: #0F172A !important;
         }
         .stTabs [aria-selected="true"] {
             background: linear-gradient(135deg, #1D4ED8 0%, #1E3A8A 100%) !important;
             color: #FFFFFF !important;
-            box-shadow: 0 4px 12px rgba(29, 78, 216, 0.32);
+            box-shadow: 0 4px 12px rgba(29, 78, 216, 0.28);
         }
         .stTabs [data-baseweb="tab-highlight"] {
             display: none !important;
         }
 
-        /* Thẻ KPI Metric chuẩn Dashboard Tài chính */
+        /* Thẻ KPI Metric nền trắng tinh khiết, viền mảnh sang trọng */
         [data-testid="stMetric"] {
-            background: rgba(148, 163, 184, 0.07);
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            border-top: 3px solid #2563EB;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-top: 3px solid #1D4ED8;
             border-radius: 12px;
-            padding: 0.85rem 1rem !important;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            padding: 0.9rem 1.05rem !important;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
         }
         [data-testid="stMetricLabel"] {
-            font-size: 0.78rem !important;
-            font-weight: 600 !important;
+            font-size: 0.76rem !important;
+            font-weight: 700 !important;
             text-transform: uppercase;
-            letter-spacing: 0.03em;
-            opacity: 0.85;
+            letter-spacing: 0.04em;
+            color: #475569 !important;
         }
         [data-testid="stMetricValue"] {
-            font-size: 1.45rem !important;
+            font-size: 1.48rem !important;
             font-weight: 800 !important;
+            color: #0F172A !important;
             font-variant-numeric: tabular-nums;
         }
 
-        /* Khung Form nhập liệu mượt và gọn */
+        /* Khung Form nhập liệu nền trắng nổi bật trên nền xanh nhạt */
         [data-testid="stForm"] {
-            background: rgba(148, 163, 184, 0.05);
-            border: 1px solid rgba(148, 163, 184, 0.2);
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
             border-radius: 14px;
-            padding: 1.25rem 1.35rem !important;
+            padding: 1.35rem 1.45rem !important;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
         }
 
         /* Nút hành động chính (Primary CTA) */
         button[kind="primary"], .stFormSubmitButton button {
-            background: linear-gradient(135deg, #2563EB 0%, #1E3A8A 100%) !important;
+            background: linear-gradient(135deg, #1D4ED8 0%, #1E3A8A 100%) !important;
             color: #FFFFFF !important;
             border: none !important;
             border-radius: 10px !important;
             font-weight: 700 !important;
-            padding: 0.62rem 1.2rem !important;
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28) !important;
+            padding: 0.65rem 1.25rem !important;
+            box-shadow: 0 6px 14px rgba(29, 78, 216, 0.24) !important;
             transition: transform 0.15s ease, box-shadow 0.15s ease !important;
         }
         button[kind="primary"]:hover, .stFormSubmitButton button:hover {
             transform: translateY(-1px);
-            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4) !important;
+            box-shadow: 0 8px 20px rgba(29, 78, 216, 0.36) !important;
         }
 
-        /* Thẻ kết quả Quyết định 3 tầng (LOS Banner) */
+        /* Thẻ kết quả Quyết định 3 tầng (LOS Banner) độ tương phản cao cho Light Mode */
         .los-decision-card {
             border-radius: 14px;
-            padding: 1.05rem 1.35rem;
+            padding: 1.1rem 1.4rem;
             margin: 0.75rem 0 1rem 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 0.75rem;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
         }
         .los-approve {
-            background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(5, 150, 105, 0.08));
-            border: 1px solid rgba(16, 185, 129, 0.45);
-            border-left: 5px solid #10B981;
+            background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+            border: 1px solid #6EE7B7;
+            border-left: 5px solid #059669;
+            color: #064E3B;
         }
         .los-review {
-            background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(217, 119, 6, 0.08));
-            border: 1px solid rgba(245, 158, 11, 0.5);
-            border-left: 5px solid #F59E0B;
+            background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+            border: 1px solid #FCD34D;
+            border-left: 5px solid #D97706;
+            color: #78350F;
         }
         .los-reject {
-            background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(185, 28, 28, 0.08));
-            border: 1px solid rgba(239, 68, 68, 0.5);
-            border-left: 5px solid #EF4444;
+            background: linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%);
+            border: 1px solid #FCA5A5;
+            border-left: 5px solid #DC2626;
+            color: #7F1D1D;
         }
         .los-title {
             font-size: 1.1rem;
@@ -226,30 +244,32 @@ def inject_banking_theme_css() -> None:
         }
         .los-meta {
             font-size: 0.88rem;
-            opacity: 0.9;
-            margin: 0.2rem 0 0 0;
+            margin: 0.22rem 0 0 0;
+            opacity: 0.92;
         }
         .los-grade-badge {
             font-size: 0.92rem;
             font-weight: 800;
-            padding: 0.4rem 0.9rem;
+            padding: 0.42rem 0.95rem;
             border-radius: 999px;
-            background: rgba(15, 41, 74, 0.85);
-            color: #FBBF24;
-            border: 1px solid rgba(245, 158, 11, 0.45);
+            background: #0F294A;
+            color: #FCD34D;
+            border: 1px solid rgba(245, 158, 11, 0.55);
         }
 
-        /* Sidebar tinh gọn */
+        /* Sidebar nền trắng sạch sẽ, phân tách rõ với vùng làm việc */
         [data-testid="stSidebar"] {
-            border-right: 1px solid rgba(148, 163, 184, 0.16);
+            background-color: #FFFFFF !important;
+            border-right: 1px solid #E2E8F0;
         }
         .sidebar-brand {
             background: linear-gradient(135deg, #0B1F3A, #163A63);
-            border: 1px solid rgba(245, 158, 11, 0.35);
+            border: 1px solid rgba(245, 158, 11, 0.4);
             border-radius: 12px;
-            padding: 0.85rem 1rem;
+            padding: 0.9rem 1rem;
             margin-bottom: 1rem;
             color: #F8FAFC;
+            box-shadow: 0 6px 14px rgba(11, 31, 58, 0.14);
         }
         .sidebar-brand-title {
             font-size: 0.95rem;
@@ -259,9 +279,16 @@ def inject_banking_theme_css() -> None:
         }
         .sidebar-brand-sub {
             font-size: 0.74rem;
-            color: #FBBF24;
+            color: #FCD34D;
             margin: 0.15rem 0 0 0;
             font-weight: 600;
+        }
+
+        /* Bảng dữ liệu & Expander đồng bộ nền trắng */
+        [data-testid="stExpander"] {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0 !important;
+            border-radius: 12px !important;
         }
         </style>
         """,
