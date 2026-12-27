@@ -1,6 +1,6 @@
 # Hệ thống Chấm điểm Tín dụng & Dự đoán Rủi ro Vỡ nợ theo chuẩn Ngân hàng
 ## (Credit Risk Scoring & Decision Engine — Basel II/III, XAI & MRM)
-https://cham-diem-tin-dung.streamlit.app/
+
 Dự án Machine Learning End-to-End được thiết kế theo quy trình thực chiến của Khối Quản trị Rủi ro tại ngân hàng thương mại hiện đại, bao gồm 6 giai đoạn từ làm sạch nghiệp vụ, tính IV/WoE, hiệu chỉnh xác suất PD (Probability Calibration), tối ưu ngưỡng cắt theo Tổn thất kỳ vọng (Expected Loss), chuyển đổi Thẻ điểm tín dụng (300–850), giải thích SHAP + Mã lý do từ chối (Adverse Action Reason Codes), giám sát PSI/Fairness đến ứng dụng web thẩm định tín dụng bằng Streamlit.
 
 ---
