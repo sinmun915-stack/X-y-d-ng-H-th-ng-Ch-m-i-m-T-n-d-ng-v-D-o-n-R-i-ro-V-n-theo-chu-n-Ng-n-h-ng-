@@ -1,14 +1,14 @@
 """
-Ứng dụng Web Thẩm định Tín dụng & Tư vấn Khoản vay Thực tế (Streamlit)
-Hỗ trợ 2 chế độ:
-  - Thực tế Việt Nam (VNĐ - Triệu đồng/tháng + Tính trả góp EMI + Tư vấn hạn mức khả thi + Sổ lưu hồ sơ)
-  - Chuẩn Kaggle Quốc tế (USD/năm)
+Ứng dụng Web Thẩm định Tín dụng, Định giá theo Rủi ro & Stress Testing (Streamlit)
+Chuẩn Quản trị Rủi ro Ngân hàng (Basel II/III, Probability Calibration, Scorecard 300–850,
+Risk-Based Pricing, Stress Testing, XAI SHAP & MRM).
 
-Gồm 4 Tab chuyên nghiệp:
-  - Tab 1: Thẩm định Hồ sơ Cá nhân & Tư vấn Vay thực tế (Real-time Scoring + EMI + What-If + SHAP + Xuất Phiếu)
+Gồm 5 Tab chuyên nghiệp:
+  - Tab 1: Thẩm định Hồ sơ Cá nhân, Risk-Based Pricing & Tư vấn Vay Thực tế (VNĐ/USD + EMI + What-If + SHAP)
   - Tab 2: Chấm điểm Theo lô (Batch Scoring + Xuất CSV)
-  - Tab 3: Sổ Quản lý Hồ sơ Đã Thẩm định (Lưu cục bộ CSV + Lọc & Theo dõi)
-  - Tab 4: Dashboard Quản trị Danh mục & Giám sát Mô hình (MRM: ROC/KS, Calibration, PSI, Fairness)
+  - Tab 3: Sổ Quản lý Hồ sơ Đã Thẩm định (Lưu cục bộ CSV + Xuất Excel/CSV)
+  - Tab 4: Stress Testing (Mô phỏng cú sốc vĩ mô: Lãi suất +2%, Thu nhập -15%, Downturn LGD)
+  - Tab 5: Dashboard Quản trị Danh mục & Giám sát Mô hình (MRM: ROC/KS, Calibration, PSI, Fairness)
 
 Chạy ứng dụng:
     streamlit run app.py
@@ -42,7 +42,7 @@ from credit_risk_utils import (
 # =============================================================================
 
 st.set_page_config(
-    page_title="Hệ thống Chấm điểm Tín dụng & Tư vấn Vay Thực tế (LOS)",
+    page_title="Hệ thống Chấm điểm Tín dụng, Risk-Based Pricing & Stress Testing",
     page_icon="🏦",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -72,6 +72,15 @@ LOAN_INTENT_OPTIONS = {
 }
 
 LOAN_GRADE_OPTIONS = ["A", "B", "C", "D", "E", "F", "G"]
+
+# Hệ số trần hạn mức tín chấp theo Hạng rủi ro nội bộ (số tháng thu nhập)
+GRADE_INCOME_MULTIPLIER: Dict[str, float] = {
+    "A": 12.0,
+    "B": 10.0,
+    "C": 6.0,
+    "D": 3.0,
+    "E": 0.0,
+}
 
 
 @st.cache_resource(show_spinner="Đang tải gói mô hình chấm điểm tín dụng...")
@@ -146,6 +155,69 @@ def calculate_emi(principal: float, annual_rate_pct: float, months: int) -> Tupl
     return float(emi), float(total_payment), float(total_interest)
 
 
+def max_principal_from_emi(max_monthly_payment: float, annual_rate_pct: float, months: int) -> float:
+    """Tính ngược số tiền vay gốc tối đa tương ứng với khả năng trả góp hằng tháng."""
+    if max_monthly_payment <= 0:
+        return 0.0
+    r = (annual_rate_pct / 100.0) / 12.0
+    if r <= 0:
+        return float(max_monthly_payment * months)
+    factor = ((1 + r) ** months - 1) / (r * (1 + r) ** months)
+    return float(max_monthly_payment * factor)
+
+
+def compute_risk_based_pricing(
+    pd_prob: float,
+    risk_grade: str,
+    monthly_income: float,
+    existing_monthly_debt: float,
+    tenor_months: int,
+    lgd: float = 0.45,
+    cof_pct: float = 5.5,
+    opex_pct: float = 1.5,
+    target_margin_pct: float = 2.0,
+    max_dti_ratio: float = 0.45,
+) -> Dict[str, Any]:
+    """
+    Tính định giá khoản vay theo rủi ro (Risk-Based Pricing) chuẩn ngân hàng:
+      Lãi suất đề xuất = COF + Opex + Target Margin + Expected Loss Spread (PD × LGD)
+      Hạn mức tối đa   = min(Trần theo Hạng A–E, Trần theo khả năng trả nợ DTI 45%)
+    """
+    el_spread_pct = float(pd_prob) * float(lgd) * 100.0
+    # Làm tròn đến 0.1% và giới hạn trần thực tế tại 28%/năm
+    suggested_rate_pct = round(min(cof_pct + opex_pct + target_margin_pct + el_spread_pct, 28.0), 2)
+
+    income_mult = GRADE_INCOME_MULTIPLIER.get(risk_grade, 0.0)
+    limit_by_grade = monthly_income * income_mult
+
+    available_emi = max(monthly_income * max_dti_ratio - existing_monthly_debt, 0.0)
+    limit_by_dti = max_principal_from_emi(available_emi, suggested_rate_pct, tenor_months)
+
+    recommended_max_limit = round(min(limit_by_grade, limit_by_dti), 1)
+
+    if risk_grade in ("A", "B"):
+        pricing_policy = "Đủ điều kiện cấp tín chấp ưu tiên theo bảng lãi suất phân hạng"
+    elif risk_grade == "C":
+        pricing_policy = "Áp dụng phụ phí rủi ro vùng xám; khuyến nghị bổ sung chứng từ thu nhập"
+    elif risk_grade == "D":
+        pricing_policy = "Hạn mức tín chấp hạn chế; khuyến nghị chuyển sang vay có Tài sản bảo đảm (TSBĐ)"
+    else:
+        pricing_policy = "Không khuyến nghị cấp tín chấp do phần bù rủi ro vượt khẩu vị ngân hàng"
+
+    return {
+        "cof_pct": cof_pct,
+        "opex_pct": opex_pct,
+        "target_margin_pct": target_margin_pct,
+        "el_spread_pct": round(el_spread_pct, 2),
+        "suggested_rate_pct": suggested_rate_pct,
+        "income_multiplier": income_mult,
+        "limit_by_grade": round(limit_by_grade, 1),
+        "limit_by_dti": round(limit_by_dti, 1),
+        "recommended_max_limit": recommended_max_limit,
+        "pricing_policy": pricing_policy,
+    }
+
+
 def format_currency(amount: float, is_vnd: bool) -> str:
     """Định dạng tiền tệ sạch theo VNĐ (triệu đồng) hoặc USD."""
     if is_vnd:
@@ -197,6 +269,7 @@ def save_application_history(record: Dict[str, Any]) -> None:
 def build_credit_memo_markdown(
     customer_name: str,
     res: Dict[str, Any],
+    rbp: Dict[str, Any],
     emi: float,
     monthly_dti_pct: float,
     loan_display: str,
@@ -206,12 +279,12 @@ def build_credit_memo_markdown(
     reasons: List[Dict[str, Any]],
     is_vnd: bool,
 ) -> str:
-    """Tạo Phiếu Thẩm định Tín dụng chuẩn ngân hàng để tải về / gửi trình duyệt."""
+    """Tạo Phiếu Thẩm định Tín dụng chuẩn ngân hàng kèm đề xuất Risk-Based Pricing."""
     reason_lines = "\n".join(
         f"- **{r['reason_code']} ({r['feature_vi']})**: {r['description_vi']} (SHAP: {r['shap_impact']:+.4f})"
         for r in reasons
     )
-    return f"""# PHIẾU THẨM ĐỊNH TÍN DỤNG & ĐÁNH GIÁ RỦI RO (CREDIT MEMO)
+    return f"""# PHIẾU THẨM ĐỊNH TÍN DỤNG & ĐỊNH GIÁ THEO RỦI RO (CREDIT MEMO)
 - **Thời gian thẩm định:** {datetime.now().strftime('%d/%m/%Y %H:%M')}
 - **Khách hàng / Mã hồ sơ:** {customer_name or 'Khách hàng cá nhân'}
 - **Quyết định hệ thống (LOS):** **{res['tier']} — {res['decision']}**
@@ -219,19 +292,78 @@ def build_credit_memo_markdown(
 ## 1. Thông số Khoản vay & Năng lực Tài chính
 - **Thu nhập:** {income_display}
 - **Số tiền đề nghị vay:** {loan_display}
-- **Kỳ hạn vay:** {tenor_months} tháng | **Lãi suất:** {int_rate:.2f}%/năm
+- **Kỳ hạn vay:** {tenor_months} tháng | **Lãi suất đang xét:** {int_rate:.2f}%/năm
 - **Tiền trả góp dự kiến hằng tháng (EMI):** {format_currency(emi, is_vnd)}
 - **Tỷ lệ nghĩa vụ trả nợ / thu nhập tháng (Monthly DTI):** {monthly_dti_pct:.1f}%
 
-## 2. Kết quả Chấm điểm Rủi ro (Chuẩn Basel II/III)
+## 2. Kết quả Chấm điểm Rủi ro & Risk-Based Pricing (Basel II/III)
 - **Xác suất vỡ nợ hiệu chỉnh (Calibrated PD):** {res['pd_pct']:.2f}%
-- **Điểm tín dụng (Thang 300–850):** {res['credit_score']} điểm
-- **Hạng rủi ro nội bộ:** Hạng **{res['risk_grade']}** ({res['risk_grade_desc']})
+- **Điểm tín dụng (Thang 300–850):** {res['credit_score']} điểm — **Hạng {res['risk_grade']}** ({res['risk_grade_desc']})
 - **Tổn thất kỳ vọng (EL = PD × 45% × EAD):** {format_currency(res['expected_loss'], is_vnd)}
+- **Lãi suất đề xuất theo rủi ro:** **{rbp['suggested_rate_pct']:.2f}%/năm** (COF {rbp['cof_pct']:.1f}% + Opex {rbp['opex_pct']:.1f}% + Margin {rbp['target_margin_pct']:.1f}% + EL Spread {rbp['el_spread_pct']:.2f}%)
+- **Hạn mức vay tối đa khuyến nghị:** **{format_currency(rbp['recommended_max_limit'], is_vnd)}**
+- **Khuyến nghị chính sách:** {rbp['pricing_policy']}
 
-## 3. Các yếu tố rủi ro chính (Adverse Action Reason Codes - SHAP)
+## 3. Top 3 Yếu tố Rủi ro Chính (Adverse Action Reason Codes - SHAP)
 {reason_lines}
 """
+
+
+@st.cache_data(show_spinner=False)
+def load_default_stress_portfolio(n_samples: int = 500) -> Tuple[pd.DataFrame, str]:
+    """
+    Nạp danh mục mẫu cho Stress Testing:
+    Ưu tiên lấy mẫu từ credit_risk_dataset.csv hoặc data/sample_credit_risk_dataset.csv;
+    nếu triển khai trên Cloud không có CSV gốc thì tự tạo danh mục đại diện ổn định (500 hồ sơ).
+    """
+    base_dir = Path(__file__).resolve().parent
+    for cand in [
+        Path("credit_risk_dataset.csv"),
+        base_dir / "credit_risk_dataset.csv",
+        Path("data/sample_credit_risk_dataset.csv"),
+        base_dir / "data" / "sample_credit_risk_dataset.csv",
+    ]:
+        if cand.is_file():
+            df = pd.read_csv(cand).dropna(subset=["person_income", "loan_amnt"]).copy()
+            df = df[(df["person_age"] >= 18) & (df["person_age"] <= 90)]
+            if len(df) > n_samples:
+                df = df.sample(n=n_samples, random_state=42)
+            return df[REQUIRED_INPUT_COLS].reset_index(drop=True), cand.name
+
+    # Danh mục đại diện cố định (random_state=42) cho môi trường Streamlit Cloud không upload CSV
+    rng = np.random.default_rng(42)
+    ages = np.clip(rng.normal(30, 7, n_samples).round().astype(int), 20, 65)
+    incomes = np.clip(np.exp(rng.normal(10.85, 0.50, n_samples)).round(-2).astype(int), 15000, 300000)
+    homes = rng.choice(["RENT", "MORTGAGE", "OWN", "OTHER"], size=n_samples, p=[0.48, 0.42, 0.09, 0.01])
+    emps = np.clip(rng.exponential(4.5, n_samples).round(1), 0.0, np.maximum(ages - 18, 1))
+    intents = rng.choice(
+        ["EDUCATION", "MEDICAL", "VENTURE", "PERSONAL", "DEBTCONSOLIDATION", "HOMEIMPROVEMENT"],
+        size=n_samples,
+    )
+    grades = rng.choice(["A", "B", "C", "D", "E"], size=n_samples, p=[0.34, 0.33, 0.20, 0.10, 0.03])
+    rate_map = {"A": 7.8, "B": 10.6, "C": 13.4, "D": 15.9, "E": 18.2}
+    rates = np.clip([rate_map[g] + rng.normal(0, 0.8) for g in grades], 5.5, 23.0).round(2)
+    loans = np.clip((rng.uniform(0.06, 0.42, n_samples) * incomes).round(-2).astype(int), 1500, 35000)
+    lti = np.round(loans / np.maximum(incomes, 1), 2)
+    defaults = np.where(np.isin(grades, ["D", "E"]), rng.choice(["Y", "N"], n_samples, p=[0.4, 0.6]), rng.choice(["Y", "N"], n_samples, p=[0.08, 0.92]))
+    cred_hist = np.clip(((ages - 18) * rng.uniform(0.25, 0.8, n_samples)).round().astype(int), 2, 25)
+
+    synth_df = pd.DataFrame(
+        {
+            "person_age": ages,
+            "person_income": incomes,
+            "person_home_ownership": homes,
+            "person_emp_length": emps,
+            "loan_intent": intents,
+            "loan_grade": grades,
+            "loan_amnt": loans,
+            "loan_int_rate": rates,
+            "loan_percent_income": lti,
+            "cb_person_default_on_file": defaults,
+            "cb_person_cred_hist_length": cred_hist,
+        }
+    )
+    return synth_df, "Danh mục đại diện 500 hồ sơ (tích hợp sẵn)"
 
 
 def make_sample_batch_csv() -> bytes:
@@ -288,10 +420,10 @@ def make_sample_batch_csv() -> bytes:
 
 bundle, bundle_path = load_model_bundle()
 
-st.title("🏦 Hệ thống Chấm điểm Tín dụng & Tư vấn Khoản vay Thực tế")
+st.title("🏦 Hệ thống Chấm điểm Tín dụng, Risk-Based Pricing & Stress Testing")
 st.caption(
-    "Ứng dụng chuẩn Quản trị Rủi ro Ngân hàng (Basel II/III • Probability Calibration • "
-    "Scorecard 300–850 • Tính trả góp EMI • Tư vấn hạn mức khả thi • XAI SHAP & MRM)"
+    "Chuẩn Quản trị Rủi ro Ngân hàng (Basel II/III • Probability Calibration • Scorecard 300–850 • "
+    "Risk-Based Pricing • Macro Stress Testing • XAI SHAP & MRM)"
 )
 
 if bundle is None:
@@ -311,7 +443,7 @@ engine = CreditDecisionEngine(
     pdo=cfg["pdo"],
 )
 
-# Sidebar cấu hình thực tế Việt Nam / Quốc tế & thông số Basel
+# Sidebar cấu hình tiền tệ, Risk-Based Pricing & Basel
 with st.sidebar:
     st.header("🇻🇳 Chế độ Tiền tệ & Thị trường")
     currency_mode = st.radio(
@@ -327,13 +459,15 @@ with st.sidebar:
             max_value=30.0,
             value=8.0,
             step=0.5,
-            help=(
-                "Chuẩn hóa thu nhập Việt Nam sang thang đo mô hình theo sức mua tương đương (PPP): "
-                "mặc định 8 triệu VNĐ ~ 1.000 USD (ví dụ thu nhập 20 triệu/tháng = 240 triệu/năm tương đương 30.000 USD/năm)."
-            ),
+            help="Chuẩn hóa thu nhập Việt Nam theo sức mua tương đương (PPP), mặc định 8 triệu VNĐ ~ 1.000 USD.",
         )
     else:
         vnd_per_usd_equiv = 1.0
+
+    with st.expander("💰 Tham số Định giá theo Rủi ro (RBP)", expanded=False):
+        cof_pct = st.number_input("Chi phí vốn COF (%/năm)", min_value=1.0, max_value=15.0, value=5.5, step=0.25)
+        opex_pct = st.number_input("Chi phí vận hành Opex (%/năm)", min_value=0.5, max_value=5.0, value=1.5, step=0.25)
+        target_margin_pct = st.number_input("Biên lợi nhuận mục tiêu (%/năm)", min_value=0.5, max_value=8.0, value=2.0, step=0.25)
 
     st.divider()
     st.header("⚙️ Cấu hình Hệ thống LOS")
@@ -347,17 +481,18 @@ with st.sidebar:
         f"- **LGD chuẩn Basel:** **{cfg['lgd'] * 100:.0f}%**"
     )
 
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
-        "👤 Tab 1: Thẩm định & Tư vấn Vay Thực tế",
-        "📂 Tab 2: Chấm điểm Theo lô (CSV)",
-        "🗂️ Tab 3: Sổ Hồ sơ Đã Thẩm định",
-        "📊 Tab 4: Dashboard Danh mục & MRM",
+        "👤 Tab 1: Thẩm định & Risk-Based Pricing",
+        "📂 Tab 2: Chấm điểm Lô (CSV)",
+        "🗂️ Tab 3: Sổ Hồ sơ",
+        "⚡ Tab 4: Stress Testing (Basel)",
+        "📊 Tab 5: Dashboard MRM",
     ]
 )
 
 # =============================================================================
-# TAB 1: THẨM ĐỊNH HỒ SƠ CÁ NHÂN & TƯ VẤN PHƯƠNG ÁN VAY THỰC TẾ
+# TAB 1: THẨM ĐỊNH HỒ SƠ CÁ NHÂN, RISK-BASED PRICING & WHAT-IF
 # =============================================================================
 with tab1:
     st.subheader("Nhập thông tin khách hàng & khoản vay đề nghị")
@@ -372,14 +507,14 @@ with tab1:
         with c1:
             person_age = st.number_input("Độ tuổi khách hàng", min_value=18, max_value=90, value=28, step=1)
             if is_vnd:
-                monthly_income_vnd = st.number_input(
+                monthly_income_val = st.number_input(
                     "Thu nhập thực nhận hằng tháng (triệu VNĐ)",
                     min_value=3.0,
                     max_value=500.0,
                     value=22.0,
                     step=1.0,
                 )
-                annual_income_display_val = monthly_income_vnd * 12.0
+                annual_income_display_val = monthly_income_val * 12.0
                 person_income_model = (annual_income_display_val / vnd_per_usd_equiv) * 1000.0
             else:
                 person_income_model = st.number_input(
@@ -389,7 +524,7 @@ with tab1:
                     value=55000.0,
                     step=1000.0,
                 )
-                monthly_income_vnd = person_income_model / 12.0
+                monthly_income_val = person_income_model / 12.0
                 annual_income_display_val = person_income_model
 
             person_emp_length = st.number_input("Thâm niên công tác (năm)", min_value=0.0, max_value=50.0, value=4.0, step=0.5)
@@ -419,7 +554,7 @@ with tab1:
                 )
                 loan_amnt_display_val = loan_amnt_model
 
-            loan_int_rate = st.number_input("Lãi suất dự kiến (%/năm)", min_value=3.0, max_value=35.0, value=10.5, step=0.1)
+            loan_int_rate = st.number_input("Lãi suất đang xét (%/năm)", min_value=3.0, max_value=35.0, value=10.5, step=0.1)
             intent_key = st.selectbox(
                 "Mục đích vay vốn",
                 options=list(LOAN_INTENT_OPTIONS.keys()),
@@ -433,18 +568,17 @@ with tab1:
                 options=["N", "Y"],
                 format_func=lambda k: "Không có nợ xấu (CIC sạch - N)" if k == "N" else "Từng có nợ xấu / chậm trả (Y)",
             )
-            cb_cred_hist = st.number_input("Số năm đã có lịch sử tín dụng (thẻ/vay)", min_value=0, max_value=45, value=4, step=1)
+            cb_cred_hist = st.number_input("Số năm có lịch sử tín dụng (thẻ/vay)", min_value=0, max_value=45, value=4, step=1)
             existing_monthly_debt = st.number_input(
-                "Nghĩa vụ trả nợ khác hiện có mỗi tháng " + ("(triệu VNĐ)" if is_vnd else "(USD)"),
+                "Nghĩa vụ trả nợ khác mỗi tháng " + ("(triệu VNĐ)" if is_vnd else "(USD)"),
                 min_value=0.0,
                 max_value=500.0 if is_vnd else 50000.0,
                 value=0.0,
                 step=0.5 if is_vnd else 100.0,
-                help="Dùng để tính tổng tỷ lệ trả nợ trên thu nhập tháng (Monthly DTI) sát thực tế.",
             )
-            save_to_log = st.checkbox("Tự động lưu hồ sơ này vào Sổ thẩm định (Tab 3)", value=True)
+            save_to_log = st.checkbox("Tự động lưu hồ sơ vào Sổ thẩm định (Tab 3)", value=True)
 
-        submitted = st.form_submit_button("🔍 Chấm điểm Rủi ro & Tính phương án trả nợ", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("🔍 Chấm điểm, Định giá Lãi suất & Tính phương án trả nợ", type="primary", use_container_width=True)
 
     if submitted:
         if person_emp_length > (person_age - 15):
@@ -473,15 +607,27 @@ with tab1:
 
         cal_model = bundle["calibrated_model"]
         pd_prob = float(cal_model.predict_proba(input_df)[0, 1])
-        # Tính EL trên đúng đơn vị tiền hiển thị (triệu VNĐ hoặc USD)
         res = engine.evaluate_single(pd_prob=pd_prob, loan_amnt=loan_amnt_display_val, loan_int_rate=loan_int_rate)
 
-        # Tính lịch trả góp thực tế (EMI) & áp lực dòng tiền hàng tháng
+        # Tính Risk-Based Pricing (Lãi suất & Hạn mức đề xuất theo Hạng A-E)
+        rbp = compute_risk_based_pricing(
+            pd_prob=pd_prob,
+            risk_grade=res["risk_grade"],
+            monthly_income=monthly_income_val,
+            existing_monthly_debt=existing_monthly_debt,
+            tenor_months=tenor_months,
+            lgd=cfg["lgd"],
+            cof_pct=cof_pct,
+            opex_pct=opex_pct,
+            target_margin_pct=target_margin_pct,
+        )
+
+        # Tính lịch trả góp thực tế (EMI) & áp lực dòng tiền
         emi, total_payment, total_interest = calculate_emi(loan_amnt_display_val, loan_int_rate, tenor_months)
         total_monthly_debt = emi + existing_monthly_debt
-        monthly_dti_pct = (total_monthly_debt / max(monthly_income_vnd, 1e-6)) * 100.0
+        monthly_dti_pct = (total_monthly_debt / max(monthly_income_val, 1e-6)) * 100.0
 
-        # Hiển thị kết quả quyết định 3 tầng
+        # Quyết định 3 tầng
         if res["decision_code"] == "AUTO_APPROVE":
             st.success(f"✅ **{res['tier']} — {res['decision']}** | Hạng rủi ro **{res['risk_grade']}** ({res['risk_grade_desc']})")
         elif res["decision_code"] == "MANUAL_REVIEW":
@@ -491,28 +637,68 @@ with tab1:
 
         if monthly_dti_pct > 50.0:
             st.error(
-                f"🚨 **Cảnh báo dòng tiền thực tế:** Tổng tiền trả nợ hằng tháng ({format_currency(total_monthly_debt, is_vnd)}) "
-                f"chiếm **{monthly_dti_pct:.1f}%** thu nhập tháng — vượt ngưỡng an toàn 50% của ngân hàng thương mại."
+                f"🚨 **Cảnh báo dòng tiền thực tế:** Tổng trả nợ hằng tháng ({format_currency(total_monthly_debt, is_vnd)}) "
+                f"chiếm **{monthly_dti_pct:.1f}%** thu nhập tháng — vượt ngưỡng an toàn 50%."
             )
         elif monthly_dti_pct > 40.0:
-            st.warning(
-                f"⚠️ **Lưu ý dòng tiền:** Tổng tiền trả nợ hằng tháng chiếm **{monthly_dti_pct:.1f}%** thu nhập tháng (vùng cận ngưỡng an toàn 40–50%)."
-            )
+            st.warning(f"⚠️ **Lưu ý dòng tiền:** Tổng trả nợ hằng tháng chiếm **{monthly_dti_pct:.1f}%** thu nhập tháng (vùng cận ngưỡng 40–50%).")
 
-        # Hàng chỉ số chính
+        # KPI chính
         m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Xác suất vỡ nợ (PD)", f"{res['pd_pct']:.2f}%")
         m2.metric("Điểm tín dụng", f"{res['credit_score']} / 850")
-        m3.metric("Trả góp mỗi tháng (EMI)", format_currency(emi, is_vnd))
-        m4.metric("DTI hàng tháng", f"{monthly_dti_pct:.1f}%", help="Tổng trả nợ tháng / Thu nhập tháng")
+        m3.metric("Trả góp/tháng (EMI)", format_currency(emi, is_vnd))
+        m4.metric("DTI hàng tháng", f"{monthly_dti_pct:.1f}%")
         m5.metric("Tổn thất kỳ vọng (EL)", format_currency(res["expected_loss"], is_vnd))
 
-        st.caption(
-            f"Tổng tiền phải trả trong {tenor_months} tháng: **{format_currency(total_payment, is_vnd)}** "
-            f"(trong đó tổng tiền lãi: **{format_currency(total_interest, is_vnd)}**)."
+        # Khối Risk-Based Pricing (Định giá lãi suất & Hạn mức tối đa theo hạng A–E)
+        st.markdown("#### 💎 Đề xuất Định giá theo Rủi ro (Risk-Based Pricing — Chuẩn Ngân hàng)")
+        r1, r2, r3, r4 = st.columns(4)
+        rate_delta = round(rbp["suggested_rate_pct"] - loan_int_rate, 2)
+        r1.metric(
+            "Lãi suất đề xuất (RBP)",
+            f"{rbp['suggested_rate_pct']:.2f}%/năm",
+            delta=f"{rate_delta:+.2f}% so với mức nhập",
+            delta_color="inverse",
+        )
+        r2.metric(
+            "Phần bù rủi ro (PD × LGD)",
+            f"+{rbp['el_spread_pct']:.2f}%",
+            help=f"Cấu phần lãi suất = COF ({rbp['cof_pct']}%) + Opex ({rbp['opex_pct']}%) + Margin ({rbp['target_margin_pct']}%) + Phần bù rủi ro ({rbp['el_spread_pct']}%)",
+        )
+        r3.metric(
+            f"Trần hạn mức Hạng {res['risk_grade']}",
+            format_currency(rbp["limit_by_grade"], is_vnd),
+            help=f"Hệ số {rbp['income_multiplier']:.0f}× thu nhập tháng",
+        )
+        r4.metric(
+            "Hạn mức tối đa khuyến nghị",
+            format_currency(rbp["recommended_max_limit"], is_vnd),
+            help="Lấy mức nhỏ hơn giữa Trần theo Hạng A–E và Trần dòng tiền DTI 45%.",
+        )
+        st.info(
+            f"**Chính sách định giá Hạng {res['risk_grade']}:** {rbp['pricing_policy']}. "
+            f"*(Cấu phần lãi suất đề xuất: COF {rbp['cof_pct']:.1f}% + Opex {rbp['opex_pct']:.1f}% + "
+            f"Biên LN {rbp['target_margin_pct']:.1f}% + Phần bù EL {rbp['el_spread_pct']:.2f}% = {rbp['suggested_rate_pct']:.2f}%/năm)*"
         )
 
-        # Trợ lý Tư vấn Hạn mức Khả thi (What-If Simulator) nếu chưa được Auto-Approve
+        # Mô phỏng Stress Test nhanh cho riêng hồ sơ này (+2% lãi suất, -15% thu nhập)
+        df_ind_stress = input_df.copy()
+        df_ind_stress["person_income"] = person_income_model * 0.85
+        df_ind_stress["loan_int_rate"] = loan_int_rate + 2.0
+        df_ind_stress["loan_percent_income"] = float(np.clip(loan_amnt_model / max(person_income_model * 0.85, 1.0), 0.01, 5.0))
+        pd_ind_stress = float(cal_model.predict_proba(df_ind_stress)[0, 1])
+        res_ind_stress = engine.evaluate_single(pd_ind_stress, loan_amnt_display_val, loan_int_rate + 2.0)
+        emi_stress, _, _ = calculate_emi(loan_amnt_display_val, loan_int_rate + 2.0, tenor_months)
+        dti_stress = ((emi_stress + existing_monthly_debt) / max(monthly_income_val * 0.85, 1e-6)) * 100.0
+        st.caption(
+            f"⚡ **Kiểm tra sức chịu đựng cá nhân (Lãi suất +2%, Thu nhập -15%):** "
+            f"PD tăng từ **{res['pd_pct']:.2f}% → {res_ind_stress['pd_pct']:.2f}%** | "
+            f"Hạng **{res['risk_grade']} → {res_ind_stress['risk_grade']}** | "
+            f"EMI tăng lên **{format_currency(emi_stress, is_vnd)}** (DTI tháng: **{dti_stress:.1f}%**)."
+        )
+
+        # Trợ lý Tư vấn Hạn mức Khả thi (What-If Simulator) nếu chưa Auto-Approve
         if res["decision_code"] != "AUTO_APPROVE":
             st.markdown("#### 💡 Trợ lý Tư vấn Phương án Vay Khả thi (What-If Simulator)")
             sim_rows = []
@@ -525,7 +711,7 @@ with tab1:
                 p_sim = float(cal_model.predict_proba(df_sim)[0, 1])
                 r_sim = engine.evaluate_single(p_sim, test_loan_disp, loan_int_rate)
                 emi_sim, _, _ = calculate_emi(test_loan_disp, loan_int_rate, tenor_months)
-                dti_sim = ((emi_sim + existing_monthly_debt) / max(monthly_income_vnd, 1e-6)) * 100.0
+                dti_sim = ((emi_sim + existing_monthly_debt) / max(monthly_income_val, 1e-6)) * 100.0
                 sim_rows.append(
                     {
                         "Tỷ lệ hạn mức": f"{int(factor * 100)}%",
@@ -543,7 +729,6 @@ with tab1:
         with left_col:
             st.plotly_chart(make_score_gauge(res["credit_score"], res["risk_grade"]), use_container_width=True)
 
-        # Giải thích XAI bằng SHAP & Top 3 Adverse Action Reason Codes
         sv, base_val, x_row = compute_single_shap(bundle, input_df)
         feat_names = bundle["transformed_feature_names"]
         reasons = extract_adverse_action_reasons(sv, feat_names, top_k=3)
@@ -555,15 +740,15 @@ with tab1:
                     f"- **`{r['reason_code']}` — {r['feature_vi']}** *(SHAP: {r['shap_impact']:+.4f})*: {r['description_vi']}."
                 )
 
-            # Nút xuất Phiếu Thẩm định Tín dụng (Credit Memo)
             income_str = (
-                f"{monthly_income_vnd:,.1f} triệu VNĐ/tháng ({annual_income_display_val:,.1f} triệu/năm)"
+                f"{monthly_income_val:,.1f} triệu VNĐ/tháng ({annual_income_display_val:,.1f} triệu/năm)"
                 if is_vnd
                 else f"${person_income_model:,.0f}/năm"
             )
             memo_md = build_credit_memo_markdown(
                 customer_name=customer_name,
                 res=res,
+                rbp=rbp,
                 emi=emi,
                 monthly_dti_pct=monthly_dti_pct,
                 loan_display=format_currency(loan_amnt_display_val, is_vnd),
@@ -574,7 +759,7 @@ with tab1:
                 is_vnd=is_vnd,
             )
             st.download_button(
-                label="📄 Tải Phiếu Thẩm định Tín dụng (Credit Memo .md)",
+                label="📄 Tải Phiếu Thẩm định & Định giá (Credit Memo .md)",
                 data=memo_md.encode("utf-8"),
                 file_name=f"phieu_tham_dinh_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
                 mime="text/markdown",
@@ -587,7 +772,7 @@ with tab1:
                     "Thời gian": datetime.now().strftime("%d/%m/%Y %H:%M"),
                     "Khách hàng": customer_name or "Khách hàng cá nhân",
                     "Đơn vị": "VNĐ (triệu)" if is_vnd else "USD",
-                    "Thu nhập/tháng": round(monthly_income_vnd, 1),
+                    "Thu nhập/tháng": round(monthly_income_val, 1),
                     "Khoản vay": round(loan_amnt_display_val, 1),
                     "Kỳ hạn (tháng)": tenor_months,
                     "Trả góp/tháng": round(emi, 2),
@@ -595,6 +780,8 @@ with tab1:
                     "PD (%)": res["pd_pct"],
                     "Điểm tín dụng": res["credit_score"],
                     "Hạng": res["risk_grade"],
+                    "Lãi suất RBP (%)": rbp["suggested_rate_pct"],
+                    "Hạn mức max RBP": rbp["recommended_max_limit"],
                     "Quyết định": res["decision"],
                 }
             )
@@ -638,7 +825,7 @@ with tab2:
             "`cb_person_default_on_file`, `cb_person_cred_hist_length`)."
         )
 
-    uploaded_file = st.file_uploader("Chọn file CSV danh sách hồ sơ cần chấm điểm", type=["csv"])
+    uploaded_file = st.file_uploader("Chọn file CSV danh sách hồ sơ cần chấm điểm", type=["csv"], key="batch_upload")
     if uploaded_file is not None:
         batch_df = pd.read_csv(uploaded_file)
         missing_cols = [c for c in REQUIRED_INPUT_COLS if c not in batch_df.columns]
@@ -648,6 +835,12 @@ with tab2:
             cal_model = bundle["calibrated_model"]
             pd_batch = cal_model.predict_proba(batch_df[REQUIRED_INPUT_COLS])[:, 1]
             scored_batch = engine.evaluate_batch(batch_df, pd_batch)
+
+            # Bổ sung cột Lãi suất đề xuất Risk-Based Pricing cho từng hồ sơ trong lô
+            scored_batch["suggested_rate_rbp_pct"] = np.round(
+                np.minimum(cof_pct + opex_pct + target_margin_pct + scored_batch["pd"] * cfg["lgd"] * 100.0, 28.0),
+                2,
+            )
 
             k1, k2, k3, k4, k5 = st.columns(5)
             k1.metric("Tổng số hồ sơ", f"{len(scored_batch):,}")
@@ -666,6 +859,7 @@ with tab2:
                         "pd_pct",
                         "credit_score",
                         "risk_grade",
+                        "suggested_rate_rbp_pct",
                         "expected_loss",
                         "decision",
                     ]
@@ -676,7 +870,7 @@ with tab2:
 
             csv_out = scored_batch.to_csv(index=False).encode("utf-8-sig")
             st.download_button(
-                label="⬇️ Tải xuống kết quả chấm điểm (CSV)",
+                label="⬇️ Tải xuống kết quả chấm điểm & định giá (CSV)",
                 data=csv_out,
                 file_name="ket_qua_cham_diem_tin_dung.csv",
                 mime="text/csv",
@@ -717,9 +911,161 @@ with tab3:
 
 
 # =============================================================================
-# TAB 4: DASHBOARD QUẢN TRỊ DANH MỤC & GIÁM SÁT MÔ HÌNH (MRM)
+# TAB 4: STRESS TESTING (KIỂM TRA SỨC CHỊU ĐỰNG BASEL II/III)
 # =============================================================================
 with tab4:
+    st.subheader("⚡ Stress Testing Danh mục Tín dụng theo Kịch bản Vĩ mô (Basel II/III)")
+    st.caption(
+        "Mô phỏng tác động đồng thời của cú sốc **Lãi suất tăng (+2%)**, **Thu nhập khách hàng giảm (-15%)** "
+        "và **LGD suy thoái** lên PD, Tổng Tổn thất kỳ vọng (EL) và Ma trận dịch chuyển Hạng rủi ro A–E."
+    )
+
+    s_col1, s_col2, s_col3 = st.columns(3)
+    with s_col1:
+        rate_shock = st.slider("Cú sốc tăng lãi suất cho vay (%)", min_value=0.0, max_value=6.0, value=2.0, step=0.25)
+    with s_col2:
+        income_shock_pct = st.slider("Cú sốc giảm thu nhập khách hàng (%)", min_value=0, max_value=40, value=15, step=1)
+    with s_col3:
+        downturn_lgd_pct = st.slider(
+            "LGD trong kịch bản suy thoái (%)",
+            min_value=int(cfg["lgd"] * 100),
+            max_value=75,
+            value=int(cfg["lgd"] * 100),
+            step=5,
+            help="Chuẩn Basel cơ bản là 45%; trong khủng hoảng có thể tăng lên 55%–60% (Downturn LGD).",
+        )
+
+    stress_upload = st.file_uploader(
+        "Tùy chọn: Tải lên file CSV danh mục riêng của bạn (để trống để chạy trên 500 hồ sơ mặc định)",
+        type=["csv"],
+        key="stress_upload",
+    )
+    if stress_upload is not None:
+        base_portfolio = pd.read_csv(stress_upload)
+        missing_st = [c for c in REQUIRED_INPUT_COLS if c not in base_portfolio.columns]
+        if missing_st:
+            st.error(f"File CSV thiếu cột: {', '.join(missing_st)}")
+            base_portfolio, source_label = load_default_stress_portfolio(500)
+        else:
+            base_portfolio = base_portfolio[REQUIRED_INPUT_COLS].copy()
+            source_label = stress_upload.name
+    else:
+        base_portfolio, source_label = load_default_stress_portfolio(500)
+
+    st.caption(f"Nguồn danh mục mô phỏng: **{source_label}** ({len(base_portfolio):,} hồ sơ)")
+
+    # Tạo danh mục Stressed
+    stressed_portfolio = base_portfolio.copy()
+    income_factor = max(1.0 - income_shock_pct / 100.0, 0.1)
+    stressed_portfolio["person_income"] = stressed_portfolio["person_income"].astype(float) * income_factor
+    rate_median = float(stressed_portfolio["loan_int_rate"].median()) if stressed_portfolio["loan_int_rate"].notna().any() else 11.0
+    stressed_portfolio["loan_int_rate"] = stressed_portfolio["loan_int_rate"].fillna(rate_median) + rate_shock
+    stressed_portfolio["loan_percent_income"] = np.clip(
+        stressed_portfolio["loan_amnt"].astype(float) / np.maximum(stressed_portfolio["person_income"].astype(float), 1.0),
+        0.01,
+        5.0,
+    )
+
+    cal_model = bundle["calibrated_model"]
+    pd_base = cal_model.predict_proba(base_portfolio)[:, 1]
+    pd_stress = cal_model.predict_proba(stressed_portfolio)[:, 1]
+
+    base_scored = engine.evaluate_batch(base_portfolio, pd_base)
+    stress_engine = CreditDecisionEngine(
+        optimal_cutoff=cfg["optimal_cutoff"],
+        grey_zone_half_width=cfg["grey_zone_half_width"],
+        lgd=downturn_lgd_pct / 100.0,
+        base_score=cfg["base_score"],
+        base_odds=cfg["base_odds"],
+        pdo=cfg["pdo"],
+    )
+    stress_scored = stress_engine.evaluate_batch(stressed_portfolio, pd_stress)
+
+    # KPI so sánh Baseline vs Stressed
+    mean_pd_base = float(base_scored["pd_pct"].mean())
+    mean_pd_stress = float(stress_scored["pd_pct"].mean())
+    total_el_base = float(base_scored["expected_loss"].sum())
+    total_el_stress = float(stress_scored["expected_loss"].sum())
+    el_increase_pct = ((total_el_stress - total_el_base) / max(total_el_base, 1.0)) * 100.0
+
+    app_base = float((base_scored["decision_code"] == "AUTO_APPROVE").mean() * 100.0)
+    app_stress = float((stress_scored["decision_code"] == "AUTO_APPROVE").mean() * 100.0)
+    rej_base = float((base_scored["decision_code"] == "AUTO_REJECT").mean() * 100.0)
+    rej_stress = float((stress_scored["decision_code"] == "AUTO_REJECT").mean() * 100.0)
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("PD trung bình danh mục", f"{mean_pd_stress:.2f}%", delta=f"{mean_pd_stress - mean_pd_base:+.2f}%", delta_color="inverse")
+    k2.metric(
+        "Tổng Tổn thất kỳ vọng (EL)",
+        f"${total_el_stress:,.0f}",
+        delta=f"+${total_el_stress - total_el_base:,.0f} ({el_increase_pct:+.1f}%)",
+        delta_color="inverse",
+    )
+    k3.metric("Tỷ lệ Auto-Approve", f"{app_stress:.1f}%", delta=f"{app_stress - app_base:+.1f}%")
+    k4.metric("Tỷ lệ Auto-Reject", f"{rej_stress:.1f}%", delta=f"{rej_stress - rej_base:+.1f}%", delta_color="inverse")
+
+    # Biểu đồ so sánh phân bố hạng & tổng EL theo hạng
+    grades_order = ["A", "B", "C", "D", "E"]
+    base_g = base_scored["risk_grade"].value_counts().reindex(grades_order, fill_value=0)
+    stress_g = stress_scored["risk_grade"].value_counts().reindex(grades_order, fill_value=0)
+
+    st_left, st_right = st.columns(2)
+    with st_left:
+        fig_g = go.Figure()
+        fig_g.add_trace(go.Bar(name="Cơ sở (Baseline)", x=grades_order, y=base_g.values, marker_color="#1D4ED8"))
+        fig_g.add_trace(go.Bar(name=f"Căng thẳng (+{rate_shock}% LS, -{income_shock_pct}% TN)", x=grades_order, y=stress_g.values, marker_color="#DC2626"))
+        fig_g.update_layout(
+            barmode="group",
+            title="Dịch chuyển Phân bố Hạng Rủi ro A–E (Baseline vs Stressed)",
+            xaxis_title="Hạng tín dụng",
+            yaxis_title="Số lượng hồ sơ",
+            height=360,
+        )
+        st.plotly_chart(fig_g, use_container_width=True)
+
+    with st_right:
+        el_base_g = base_scored.groupby("risk_grade")["expected_loss"].sum().reindex(grades_order, fill_value=0.0)
+        el_stress_g = stress_scored.groupby("risk_grade")["expected_loss"].sum().reindex(grades_order, fill_value=0.0)
+        fig_el = go.Figure()
+        fig_el.add_trace(go.Bar(name="EL Cơ sở", x=grades_order, y=el_base_g.values, marker_color="#059669"))
+        fig_el.add_trace(go.Bar(name="EL Căng thẳng", x=grades_order, y=el_stress_g.values, marker_color="#F59E0B"))
+        fig_el.update_layout(
+            barmode="group",
+            title="Tổn thất kỳ vọng (EL) theo Hạng Rủi ro (USD)",
+            xaxis_title="Hạng tín dụng",
+            yaxis_title="Tổng EL ($)",
+            height=360,
+        )
+        st.plotly_chart(fig_el, use_container_width=True)
+
+    # Ma trận dịch chuyển hạng (Rating Migration Matrix)
+    st.markdown("#### 🔄 Ma trận Dịch chuyển Hạng Rủi ro (Rating Migration Matrix: Hàng = Cơ sở → Cột = Căng thẳng)")
+    mig = pd.crosstab(
+        pd.Categorical(base_scored["risk_grade"], categories=grades_order, ordered=True),
+        pd.Categorical(stress_scored["risk_grade"], categories=grades_order, ordered=True),
+        dropna=False,
+    )
+    mig.index = [f"Cơ sở: Hạng {g}" for g in grades_order]
+    mig.columns = [f"Stressed: {g}" for g in grades_order]
+    downgrade_rate = float(
+        (
+            pd.Categorical(stress_scored["risk_grade"], categories=grades_order, ordered=True).codes
+            > pd.Categorical(base_scored["risk_grade"], categories=grades_order, ordered=True).codes
+        ).mean()
+        * 100.0
+    )
+    st.info(
+        f"Trong kịch bản lãi suất **+{rate_shock}%** và thu nhập **-{income_shock_pct}%**, "
+        f"có **{downgrade_rate:.1f}%** tổng số hồ sơ bị hạ bậc tín dụng; ngân hàng cần trích lập dự phòng bổ sung "
+        f"tương đương **+${total_el_stress - total_el_base:,.0f}** ({el_increase_pct:+.1f}% so với cơ sở)."
+    )
+    st.dataframe(mig, use_container_width=True)
+
+
+# =============================================================================
+# TAB 5: DASHBOARD QUẢN TRỊ DANH MỤC & GIÁM SÁT MÔ HÌNH (MRM)
+# =============================================================================
+with tab5:
     st.subheader("Dashboard Quản trị Rủi ro Mô hình (MRM) & Hiệu năng Danh mục Test")
 
     m_opt = bundle["test_metrics_optimal"]
