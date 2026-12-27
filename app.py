@@ -42,7 +42,7 @@ from credit_risk_utils import (
 # =============================================================================
 
 st.set_page_config(
-    page_title="Hệ thống Chấm điểm Tín dụng, Risk-Based Pricing & Stress Testing",
+   page_title="Hệ thống Chấm điểm Tín dụng & Thẩm định Rủi ro (LOS)",
     page_icon="🏦",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -420,7 +420,7 @@ def make_sample_batch_csv() -> bytes:
 
 bundle, bundle_path = load_model_bundle()
 
-st.title("🏦 Hệ thống Chấm điểm Tín dụng, Risk-Based Pricing & Stress Testing")
+st.title("🏦 Hệ thống Chấm điểm Tín dụng & Thẩm định Rủi ro Vỡ nợ")
 st.caption(
     "Chuẩn Quản trị Rủi ro Ngân hàng (Basel II/III • Probability Calibration • Scorecard 300–850 • "
     "Risk-Based Pricing • Macro Stress Testing • XAI SHAP & MRM)"
