@@ -682,7 +682,6 @@ m_hero = bundle["test_metrics_optimal"]
 st.markdown(
     f"""
     <div class="bank-hero">
-        <div class="bank-hero-badge">KHỐI QUẢN TRỊ RỦI RO • BASEL II/III DECISION ENGINE</div>
         <h1>🏦 Hệ thống Chấm điểm Tín dụng &amp; Thẩm định Rủi ro Vỡ nợ</h1>
         <p class="bank-hero-sub">
             Nền tảng đánh giá xác suất vỡ nợ hiệu chỉnh (Calibrated PD), Thẻ điểm 300–850, Định giá theo rủi ro (Risk-Based Pricing),
@@ -1094,22 +1093,12 @@ with tab1:
 # =============================================================================
 with tab2:
     st.subheader("Chấm điểm tín dụng hàng loạt từ file CSV")
-    col_dl, col_info = st.columns([1, 2])
-    with col_dl:
-        st.download_button(
-            label="📥 Tải file CSV mẫu chuẩn schema",
-            data=make_sample_batch_csv(),
-            file_name="mau_ho_so_tin_dung.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-    with col_info:
-        st.info(
-            "File CSV tải lên cần có đủ 11 cột đặc trưng theo chuẩn Kaggle Credit Risk Dataset "
-            "(`person_age`, `person_income`, `person_home_ownership`, `person_emp_length`, "
-            "`loan_intent`, `loan_grade`, `loan_amnt`, `loan_int_rate`, `loan_percent_income`, "
-            "`cb_person_default_on_file`, `cb_person_cred_hist_length`)."
-        )
+    st.download_button(
+        label="📥 Tải file CSV mẫu chuẩn schema",
+        data=make_sample_batch_csv(),
+        file_name="mau_ho_so_tin_dung.csv",
+        mime="text/csv",
+    )
 
     uploaded_file = st.file_uploader("Chọn file CSV danh sách hồ sơ cần chấm điểm", type=["csv"], key="batch_upload")
     if uploaded_file is not None:
