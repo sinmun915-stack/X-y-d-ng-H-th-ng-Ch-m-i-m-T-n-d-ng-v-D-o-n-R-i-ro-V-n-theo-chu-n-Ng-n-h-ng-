@@ -42,11 +42,232 @@ from credit_risk_utils import (
 # =============================================================================
 
 st.set_page_config(
-   page_title="Hệ thống Chấm điểm Tín dụng & Thẩm định Rủi ro (LOS)",
+    page_title="Hệ thống Chấm điểm Tín dụng & Thẩm định Rủi ro (LOS)",
     page_icon="🏦",
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+def inject_banking_theme_css() -> None:
+    """Nạp giao diện chuẩn Fintech / Khối Quản trị Rủi ro Ngân hàng (Be Vietnam Pro, thẻ KPI, nút CTA, Tab pill)."""
+    st.markdown(
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
+
+        html, body, [class*="css"] {
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+
+        /* Ẩn footer mặc định & làm gọn padding trang */
+        footer {visibility: hidden;}
+        .block-container {
+            padding-top: 1.4rem !important;
+            padding-bottom: 2.5rem !important;
+            max-width: 1320px;
+        }
+
+        /* Banner tiêu đề chuẩn Ngân hàng (Deep Navy + Gold Accent) */
+        .bank-hero {
+            background: linear-gradient(135deg, #0B1F3A 0%, #13325B 55%, #1B4578 100%);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 16px;
+            padding: 1.5rem 1.85rem;
+            margin-bottom: 1.35rem;
+            box-shadow: 0 12px 30px rgba(5, 15, 32, 0.32);
+            color: #F8FAFC;
+        }
+        .bank-hero-badge {
+            display: inline-block;
+            background: rgba(245, 158, 11, 0.16);
+            color: #FBBF24;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 999px;
+            padding: 0.22rem 0.75rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 0.6rem;
+        }
+        .bank-hero h1 {
+            margin: 0 0 0.4rem 0;
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+            line-height: 1.25;
+        }
+        .bank-hero-sub {
+            margin: 0 0 0.9rem 0;
+            font-size: 0.92rem;
+            color: #CBD5E1;
+            line-height: 1.5;
+        }
+        .bank-hero-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .bank-pill {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #E2E8F0;
+            border-radius: 8px;
+            padding: 0.28rem 0.68rem;
+            font-size: 0.78rem;
+            font-weight: 500;
+        }
+        .bank-pill strong {
+            color: #FBBF24;
+        }
+
+        /* Tab điều hướng dạng viên thuốc hiện đại */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 0.45rem;
+            background: rgba(148, 163, 184, 0.08);
+            padding: 0.35rem;
+            border-radius: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .stTabs [data-baseweb="tab"] {
+            border-radius: 9px !important;
+            padding: 0.5rem 0.95rem !important;
+            font-weight: 600 !important;
+            font-size: 0.88rem !important;
+            border: none !important;
+            transition: all 0.18s ease;
+        }
+        .stTabs [aria-selected="true"] {
+            background: linear-gradient(135deg, #1D4ED8 0%, #1E3A8A 100%) !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 4px 12px rgba(29, 78, 216, 0.32);
+        }
+        .stTabs [data-baseweb="tab-highlight"] {
+            display: none !important;
+        }
+
+        /* Thẻ KPI Metric chuẩn Dashboard Tài chính */
+        [data-testid="stMetric"] {
+            background: rgba(148, 163, 184, 0.07);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-top: 3px solid #2563EB;
+            border-radius: 12px;
+            padding: 0.85rem 1rem !important;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+        }
+        [data-testid="stMetricLabel"] {
+            font-size: 0.78rem !important;
+            font-weight: 600 !important;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            opacity: 0.85;
+        }
+        [data-testid="stMetricValue"] {
+            font-size: 1.45rem !important;
+            font-weight: 800 !important;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Khung Form nhập liệu mượt và gọn */
+        [data-testid="stForm"] {
+            background: rgba(148, 163, 184, 0.05);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 14px;
+            padding: 1.25rem 1.35rem !important;
+        }
+
+        /* Nút hành động chính (Primary CTA) */
+        button[kind="primary"], .stFormSubmitButton button {
+            background: linear-gradient(135deg, #2563EB 0%, #1E3A8A 100%) !important;
+            color: #FFFFFF !important;
+            border: none !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+            padding: 0.62rem 1.2rem !important;
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28) !important;
+            transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+        }
+        button[kind="primary"]:hover, .stFormSubmitButton button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4) !important;
+        }
+
+        /* Thẻ kết quả Quyết định 3 tầng (LOS Banner) */
+        .los-decision-card {
+            border-radius: 14px;
+            padding: 1.05rem 1.35rem;
+            margin: 0.75rem 0 1rem 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .los-approve {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(5, 150, 105, 0.08));
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            border-left: 5px solid #10B981;
+        }
+        .los-review {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(217, 119, 6, 0.08));
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            border-left: 5px solid #F59E0B;
+        }
+        .los-reject {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(185, 28, 28, 0.08));
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            border-left: 5px solid #EF4444;
+        }
+        .los-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            margin: 0;
+        }
+        .los-meta {
+            font-size: 0.88rem;
+            opacity: 0.9;
+            margin: 0.2rem 0 0 0;
+        }
+        .los-grade-badge {
+            font-size: 0.92rem;
+            font-weight: 800;
+            padding: 0.4rem 0.9rem;
+            border-radius: 999px;
+            background: rgba(15, 41, 74, 0.85);
+            color: #FBBF24;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+        }
+
+        /* Sidebar tinh gọn */
+        [data-testid="stSidebar"] {
+            border-right: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .sidebar-brand {
+            background: linear-gradient(135deg, #0B1F3A, #163A63);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            margin-bottom: 1rem;
+            color: #F8FAFC;
+        }
+        .sidebar-brand-title {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #FFFFFF;
+            margin: 0;
+        }
+        .sidebar-brand-sub {
+            font-size: 0.74rem;
+            color: #FBBF24;
+            margin: 0.15rem 0 0 0;
+            font-weight: 600;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 
 BUNDLE_CANDIDATES = [
     Path("artifacts/credit_risk_bundle.joblib"),
@@ -250,7 +471,7 @@ def make_score_gauge(score: int, grade: str) -> go.Figure:
             },
         )
     )
-    fig.update_layout(height=270, margin=dict(l=20, r=20, t=45, b=10))
+    fig.update_layout(height=270, margin=dict(l=20, r=20, t=45, b=10), paper_bgcolor="rgba(0,0,0,0)", font=dict(family="Be Vietnam Pro"))
     return fig
 
 
@@ -418,13 +639,8 @@ def make_sample_batch_csv() -> bytes:
 # GIAO DIỆN CHÍNH
 # =============================================================================
 
+inject_banking_theme_css()
 bundle, bundle_path = load_model_bundle()
-
-st.title("🏦 Hệ thống Chấm điểm Tín dụng & Thẩm định Rủi ro Vỡ nợ")
-st.caption(
-    "Chuẩn Quản trị Rủi ro Ngân hàng (Basel II/III • Probability Calibration • Scorecard 300–850 • "
-    "Risk-Based Pricing • Macro Stress Testing • XAI SHAP & MRM)"
-)
 
 if bundle is None:
     st.error(
@@ -434,6 +650,28 @@ if bundle is None:
     st.stop()
 
 cfg = bundle["decision_engine_config"]
+m_hero = bundle["test_metrics_optimal"]
+
+st.markdown(
+    f"""
+    <div class="bank-hero">
+        <div class="bank-hero-badge">KHỐI QUẢN TRỊ RỦI RO • BASEL II/III DECISION ENGINE</div>
+        <h1>🏦 Hệ thống Chấm điểm Tín dụng &amp; Thẩm định Rủi ro Vỡ nợ</h1>
+        <p class="bank-hero-sub">
+            Nền tảng đánh giá xác suất vỡ nợ hiệu chỉnh (Calibrated PD), Thẻ điểm 300–850, Định giá theo rủi ro (Risk-Based Pricing),
+            Stress Testing vĩ mô và Giải thích minh bạch SHAP.
+        </p>
+        <div class="bank-hero-pills">
+            <span class="bank-pill">Mô hình: <strong>{bundle['best_model_name']}</strong></span>
+            <span class="bank-pill">Hiệu chỉnh PD: <strong>{bundle['calibration_method'].upper()}</strong></span>
+            <span class="bank-pill">ROC-AUC: <strong>{m_hero['ROC_AUC']:.4f}</strong></span>
+            <span class="bank-pill">Gini: <strong>{m_hero['Gini']:.4f}</strong></span>
+            <span class="bank-pill">Cut-off EL: <strong>{cfg['optimal_cutoff'] * 100:.1f}%</strong></span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 engine = CreditDecisionEngine(
     optimal_cutoff=cfg["optimal_cutoff"],
     grey_zone_half_width=cfg["grey_zone_half_width"],
@@ -445,7 +683,16 @@ engine = CreditDecisionEngine(
 
 # Sidebar cấu hình tiền tệ, Risk-Based Pricing & Basel
 with st.sidebar:
-    st.header("🇻🇳 Chế độ Tiền tệ & Thị trường")
+    st.markdown(
+        """
+        <div class="sidebar-brand">
+            <p class="sidebar-brand-title">🏛️ CREDIT RISK LOS</p>
+            <p class="sidebar-brand-sub">Basel II/III • XAI • MRM Console</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.subheader("🇻🇳 Tiền tệ & Thị trường")
     currency_mode = st.radio(
         "Đơn vị nhập liệu",
         options=["VNĐ (Triệu đồng — Thực tế Việt Nam)", "USD (Chuẩn dữ liệu Kaggle)"],
@@ -627,13 +874,25 @@ with tab1:
         total_monthly_debt = emi + existing_monthly_debt
         monthly_dti_pct = (total_monthly_debt / max(monthly_income_val, 1e-6)) * 100.0
 
-        # Quyết định 3 tầng
+        # Quyết định 3 tầng dạng Executive LOS Card
         if res["decision_code"] == "AUTO_APPROVE":
-            st.success(f"✅ **{res['tier']} — {res['decision']}** | Hạng rủi ro **{res['risk_grade']}** ({res['risk_grade_desc']})")
+            dec_cls, dec_icon = "los-approve", "✅"
         elif res["decision_code"] == "MANUAL_REVIEW":
-            st.warning(f"⚠️ **{res['tier']} — {res['decision']}** | Hạng rủi ro **{res['risk_grade']}** ({res['risk_grade_desc']})")
+            dec_cls, dec_icon = "los-review", "⚠️"
         else:
-            st.error(f"⛔ **{res['tier']} — {res['decision']}** | Hạng rủi ro **{res['risk_grade']}** ({res['risk_grade_desc']})")
+            dec_cls, dec_icon = "los-reject", "⛔"
+        st.markdown(
+            f"""
+            <div class="los-decision-card {dec_cls}">
+                <div>
+                    <p class="los-title">{dec_icon} {res['tier']} — {res['decision']}</p>
+                    <p class="los-meta">{res['risk_grade_desc']} • Ngưỡng duyệt tự động PD &lt; {cfg['approve_cutoff']*100:.1f}% | Từ chối PD ≥ {cfg['reject_cutoff']*100:.1f}%</p>
+                </div>
+                <div class="los-grade-badge">HẠNG {res['risk_grade']} • {res['credit_score']} ĐIỂM</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
         if monthly_dti_pct > 50.0:
             st.error(
