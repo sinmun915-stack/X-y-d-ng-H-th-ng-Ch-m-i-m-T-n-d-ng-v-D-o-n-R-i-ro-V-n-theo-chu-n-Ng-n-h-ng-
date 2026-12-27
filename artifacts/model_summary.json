@@ -1,0 +1,48 @@
+{
+  "created_at": "2026-12-28T02:22:18",
+  "dataset_path": "D:\\credit_risk_scoring_project (1)\\credit_risk_project\\credit_risk_dataset.csv",
+  "best_model_name": "XGBoost_SPW",
+  "calibration_method": "isotonic",
+  "decision_engine_config": {
+    "optimal_cutoff": 0.17,
+    "grey_zone_half_width": 0.03250773996114731,
+    "approve_cutoff": 0.1375,
+    "reject_cutoff": 0.2025,
+    "lgd": 0.45,
+    "base_score": 600.0,
+    "base_odds": 50.0,
+    "pdo": 20.0
+  },
+  "test_metrics_optimal": {
+    "Accuracy": 0.9027149321266968,
+    "Precision": 0.7497886728655959,
+    "Recall": 0.8336466165413534,
+    "F1": 0.7894971072541166,
+    "ROC_AUC": 0.9467526191070093,
+    "Gini": 0.8935052382140185,
+    "KS": 0.7559741573523066,
+    "KS_Threshold": 0.22413793206214905,
+    "PR_AUC": 0.8931427045083034,
+    "Brier_Score": 0.05254047832455938
+  },
+  "brier_comparison": {
+    "raw_val": 0.06087552383542061,
+    "raw_test": 0.06265025585889816,
+    "sigmoid_test": 0.05571537267982952,
+    "isotonic_test": 0.05254047832455938
+  },
+  "psi_value": 0.015163352482661614,
+  "psi_status": "Ổn định (Không có dấu hiệu trôi dữ liệu)",
+  "grade_distribution": {
+    "A": 1141,
+    "B": 1557,
+    "C": 1132,
+    "D": 276,
+    "E": 756
+  },
+  "decision_distribution": {
+    "Tự động phê duyệt (Auto-Approve)": 3619,
+    "Tự động từ chối (Auto-Reject)": 1183,
+    "Chuyển thẩm định viên (Manual Review)": 60
+  }
+}
